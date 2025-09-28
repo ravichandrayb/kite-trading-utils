@@ -1,0 +1,265 @@
+# Kite Trading Utils
+
+A comprehensive Python package for Zerodha Kite API integration, designed for algorithmic trading and market data analysis.
+
+## 🚀 Features
+
+- **Simple Authentication**: Easy token management and authentication flow
+- **Data Fetching**: Historical and real-time market data retrieval
+- **Symbol Management**: Predefined popular Indian stock symbols
+- **Error Handling**: Robust error handling with helpful messages
+- **Type Safety**: Full type hints for better IDE support
+
+## 📦 Installation
+
+### From GitHub (Recommended)
+
+```bash
+pip install git+https://github.com/ravi/kite-trading-utils.git
+```
+
+### From Source
+
+```bash
+git clone https://github.com/ravi/kite-trading-utils.git
+cd kite-trading-utils
+pip install -e .
+```
+
+## 🔧 Quick Start
+
+### 1. Set up your environment
+
+Create a `.env` file with your Kite API credentials:
+
+```env
+KITE_API_KEY=your_api_key_here
+KITE_API_SECRET=your_api_secret_here
+KITE_ACCESS_TOKEN=your_access_token_here
+```
+
+### 2. Basic Usage
+
+```python
+from kite_utils import SimpleTokenManager, KiteDataFetcher, get_symbols
+
+# Initialize token manager
+token_manager = SimpleTokenManager()
+
+# Check if token is valid
+if token_manager.is_token_valid():
+    print("✅ Token is valid!")
+    
+    # Initialize data fetcher
+    data_fetcher = KiteDataFetcher(token_manager.access_token)
+    
+    # Get available symbols
+    symbols = get_symbols()
+    print(f"Available symbols: {symbols[:5]}...")  # First 5 symbols
+    
+    # Fetch historical data
+    data = data_fetcher.get_historical_data(
+        symbol="NIFTY50",
+        from_date="2024-01-01",
+        to_date="2024-12-31",
+        interval="day"
+    )
+    print(f"Fetched {len(data)} records")
+    
+else:
+    print("❌ Token is invalid. Please generate a new token.")
+```
+
+### 3. Interactive Token Generation
+
+```python
+from kite_utils import generate_access_token_interactive
+
+# Generate token interactively
+token = generate_access_token_interactive()
+print(f"Generated token: {token}")
+```
+
+## 📊 Available Symbols
+
+The package includes 20 predefined popular symbols:
+
+```python
+from kite_utils import get_symbols
+
+symbols = get_symbols()
+print(symbols)
+# Output: ['NIFTY50', 'BANKNIFTY', 'RELIANCE', 'TCS', 'INFY', ...]
+```
+
+## 🔐 Authentication Methods
+
+### Method 1: Environment Variables
+
+Set your credentials in `.env` file and use `SimpleTokenManager`:
+
+```python
+from kite_utils import SimpleTokenManager
+
+token_manager = SimpleTokenManager()
+access_token = token_manager.access_token
+```
+
+### Method 2: Manual Token Generation
+
+```python
+from kite_utils import generate_access_token
+
+api_key = "your_api_key"
+api_secret = "your_api_secret"
+request_token = "request_token_from_kite_login"
+
+access_token = generate_access_token(api_key, api_secret, request_token)
+```
+
+### Method 3: Interactive Generation
+
+```python
+from kite_utils import generate_access_token_interactive
+
+access_token = generate_access_token_interactive()
+```
+
+## 📈 Data Fetching Examples
+
+### Historical Data
+
+```python
+from kite_utils import KiteDataFetcher
+
+fetcher = KiteDataFetcher(access_token)
+
+# Daily data
+daily_data = fetcher.get_historical_data("RELIANCE", "2024-01-01", "2024-12-31", "day")
+
+# Intraday data
+intraday_data = fetcher.get_historical_data("NIFTY50", "2024-01-01", "2024-01-31", "15minute")
+
+# With custom chunk size for large datasets
+large_data = fetcher.get_historical_data(
+    symbol="BANKNIFTY", 
+    from_date="2023-01-01", 
+    to_date="2024-12-31", 
+    interval="15minute",
+    chunk_days=30  # Fetch in 30-day chunks
+)
+```
+
+### User Profile
+
+```python
+profile = fetcher.get_user_profile()
+print(f"User: {profile.get('user_name')}")
+print(f"Broker: {profile.get('broker')}")
+```
+
+## 🛠️ API Reference
+
+### Classes
+
+#### `SimpleTokenManager`
+- `__init__()`: Initialize with environment variables
+- `access_token`: Get the access token
+- `is_token_valid()`: Check if token is valid
+- `get_user_profile()`: Get user profile information
+
+#### `KiteDataFetcher`
+- `__init__(access_token)`: Initialize with access token
+- `get_historical_data(symbol, from_date, to_date, interval, chunk_days)`: Fetch historical data
+- `get_user_profile()`: Get user profile
+
+### Functions
+
+#### Authentication
+- `generate_access_token(api_key, api_secret, request_token)`: Generate access token
+- `generate_access_token_interactive()`: Interactive token generation
+- `is_token_valid(access_token)`: Validate access token
+
+#### Symbols
+- `get_symbols()`: Get list of predefined symbols
+
+## 🔧 Configuration
+
+### Environment Variables
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `KITE_API_KEY` | Your Kite Connect API key | Yes |
+| `KITE_API_SECRET` | Your Kite Connect API secret | Yes |
+| `KITE_ACCESS_TOKEN` | Your access token (optional if generating) | No |
+
+### Supported Intervals
+
+- `minute`
+- `3minute`  
+- `5minute`
+- `10minute`
+- `15minute`
+- `30minute`
+- `60minute`
+- `day`
+
+## 🚨 Error Handling
+
+The package includes comprehensive error handling:
+
+```python
+from kite_utils import SimpleTokenManager
+from kite_utils.exceptions import TokenError, DataFetchError
+
+try:
+    token_manager = SimpleTokenManager()
+    if not token_manager.is_token_valid():
+        raise TokenError("Invalid token")
+        
+except TokenError as e:
+    print(f"Authentication error: {e}")
+except DataFetchError as e:
+    print(f"Data fetch error: {e}")
+except Exception as e:
+    print(f"Unexpected error: {e}")
+```
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## ⚠️ Disclaimer
+
+This package is for educational and research purposes. Trading in financial markets involves risk. Always do your own research and consider consulting with a financial advisor before making trading decisions.
+
+## 🐛 Issues & Support
+
+If you encounter any issues or need support:
+
+1. Check the [Issues](https://github.com/ravi/kite-trading-utils/issues) page
+2. Create a new issue with:
+   - Clear description of the problem
+   - Code snippet to reproduce the issue
+   - Error messages (if any)
+   - Your environment details
+
+## 📈 Roadmap
+
+- [ ] WebSocket integration for real-time data
+- [ ] Options chain data support
+- [ ] Advanced order management
+- [ ] Strategy backtesting utilities
+- [ ] Paper trading simulation
+
+---
+
+**Made with ❤️ for the Indian trading community**
