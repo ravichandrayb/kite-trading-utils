@@ -11,7 +11,7 @@ setup(
     description="Zerodha Kite API utilities for algorithmic trading",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/ravi/kite-trading-utils",
+    url="https://github.com/ravichandrayb/kite-trading-utils",
     packages=find_packages(),
     classifiers=[
         "Development Status :: 4 - Beta",

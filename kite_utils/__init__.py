@@ -11,7 +11,7 @@ A comprehensive package for Zerodha Kite API utilities including:
 from .token_manager import SimpleTokenManager
 from .auth import (
     generate_access_token, validate_token, get_user_profile,
-    refresh_access_token, interactive_token_generation
+    refresh_access_token, interactive_token_generation, generate_access_token_automated
 )
 from .data_fetcher import (
     KiteDataFetcher, fetch_historical_data, get_available_symbols,
@@ -47,7 +47,8 @@ from .auth import (
     generate_access_token,
     validate_token,
     get_token_status,
-    TokenManager
+    TokenManager,
+    generate_access_token_automated
 )
 
 __all__ = [
@@ -56,5 +57,6 @@ __all__ = [
     "TokenManager",
     "generate_access_token",
     "validate_token",
-    "get_token_status"
+    "get_token_status",
+    "generate_access_token_automated"
 ]

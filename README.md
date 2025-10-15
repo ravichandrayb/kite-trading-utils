@@ -15,13 +15,13 @@ A comprehensive Python package for Zerodha Kite API integration, designed for al
 ### From GitHub (Recommended)
 
 ```bash
-pip install git+https://github.com/ravi/kite-trading-utils.git
+pip install git+https://github.com/ravichandrayb/kite-trading-utils.git
 ```
 
 ### From Source
 
 ```bash
-git clone https://github.com/ravi/kite-trading-utils.git
+git clone https://github.com/ravichandrayb/kite-trading-utils.git
 cd kite-trading-utils
 pip install -e .
 ```
@@ -70,12 +70,26 @@ else:
     print("❌ Token is invalid. Please generate a new token.")
 ```
 
-### 3. Interactive Token Generation
+### 3. Automated Token Generation (New! 🎉)
+
+```python
+from kite_utils import generate_access_token_automated
+
+# Fully automated token generation
+access_token, refresh_token = generate_access_token_automated()
+if access_token:
+    print(f"✅ Tokens generated automatically!")
+    print(f"Access Token: {access_token[:20]}...")
+else:
+    print("❌ Token generation failed")
+```
+
+### 4. Interactive Token Generation (Legacy)
 
 ```python
 from kite_utils import generate_access_token_interactive
 
-# Generate token interactively
+# Manual token generation (with copy-paste)
 token = generate_access_token_interactive()
 print(f"Generated token: {token}")
 ```
@@ -91,6 +105,24 @@ symbols = get_symbols()
 print(symbols)
 # Output: ['NIFTY50', 'BANKNIFTY', 'RELIANCE', 'TCS', 'INFY', ...]
 ```
+
+## 🤖 How Automated Token Generation Works
+
+The new automated token generation eliminates the need for manual copy-pasting:
+
+1. **🖥️ Local HTTP Server**: Starts a temporary server on `localhost:8000`
+2. **🌐 Browser Integration**: Opens Zerodha login page automatically  
+3. **🔄 Auto-Redirect**: Zerodha redirects to localhost after successful login
+4. **🎯 Token Capture**: Server automatically captures the `request_token` from URL
+5. **💾 Auto-Save**: Generates and saves access/refresh tokens to `.env` file
+6. **🧹 Cleanup**: Server shuts down automatically after token capture
+
+**Benefits:**
+- ✅ No manual copy-pasting required
+- ✅ Fully automated workflow  
+- ✅ Error handling and fallback to manual mode
+- ✅ User-friendly progress indicators
+- ✅ Automatic cleanup and shutdown
 
 ## 🔐 Authentication Methods
 
@@ -117,7 +149,22 @@ request_token = "request_token_from_kite_login"
 access_token = generate_access_token(api_key, api_secret, request_token)
 ```
 
-### Method 3: Interactive Generation
+### Method 3: Automated Generation (Recommended)
+
+```python
+from kite_utils import generate_access_token_automated
+
+# Fully automated - no manual steps required!
+access_token, refresh_token = generate_access_token_automated()
+
+# The function will:
+# 1. Start local server on localhost:8080
+# 2. Open browser for Zerodha login
+# 3. Auto-capture request token after login
+# 4. Generate and save tokens to .env file
+```
+
+### Method 4: Interactive Generation (Manual fallback)
 
 ```python
 from kite_utils import generate_access_token_interactive
@@ -157,6 +204,64 @@ profile = fetcher.get_user_profile()
 print(f"User: {profile.get('user_name')}")
 print(f"Broker: {profile.get('broker')}")
 ```
+
+## 🧪 Minimal Zero-Interaction Token Script
+
+If you just want to drop in an automated token initializer, create a file like `init_kite_token.py` in ANY project that has a `.env` with your credentials:
+
+```python
+from kite_utils import generate_access_token_automated
+
+print("Retrieving request token, generating access token, and saving it to .env (no user intervention needed)...")
+generate_access_token_automated()
+```
+
+Run:
+```bash
+python init_kite_token.py
+```
+
+Your `.env` in the CURRENT WORKING DIRECTORY will be updated (not the package source). Both `ACCESS_TOKEN` and `KITE_ACCESS_TOKEN` are written (for backward compatibility) plus `KITE_REFRESH_TOKEN` if provided.
+
+## 📂 Using In Other Projects
+
+Installation (once):
+```bash
+pip install git+https://github.com/ravichandrayb/kite-trading-utils.git
+```
+
+Project `.env` template:
+```env
+KITE_API_KEY=your_api_key
+KITE_API_SECRET=your_api_secret
+# Leave these empty initially; they'll be filled automatically
+ACCESS_TOKEN=
+KITE_ACCESS_TOKEN=
+KITE_REFRESH_TOKEN=
+```
+
+Generate tokens automatically (no prompts):
+```python
+from kite_utils import generate_access_token_automated
+
+generate_access_token_automated()  # Updates this project's .env
+```
+
+Then use:
+```python
+from kite_utils import KiteDataFetcher, SimpleTokenManager
+
+tm = SimpleTokenManager()
+fetcher = KiteDataFetcher(tm.access_token)
+print(fetcher.get_user_profile())
+```
+
+## 🔍 Env Resolution Rules
+
+- The package writes to the `.env` in the current working directory (where you run the script).
+- It does NOT modify the original cloned repo’s `.env` unless you run from that folder.
+- Works the same in editable installs (`pip install -e`) or normal installs.
+- To target a different file, run your script from its directory or extend the function to accept a path (can be added later).
 
 ## 🛠️ API Reference
 
@@ -245,7 +350,7 @@ This package is for educational and research purposes. Trading in financial mark
 
 If you encounter any issues or need support:
 
-1. Check the [Issues](https://github.com/ravi/kite-trading-utils/issues) page
+1. Check the [Issues](https://github.com/ravichandrayb/kite-trading-utils/issues) page
 2. Create a new issue with:
    - Clear description of the problem
    - Code snippet to reproduce the issue
