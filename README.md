@@ -5,7 +5,11 @@ A comprehensive Python package for Zerodha Kite API integration, designed for al
 ## 🚀 Features
 
 - **Simple Authentication**: Easy token management and authentication flow
-- **Data Fetching**: Historical and real-time market data retrieval
+- **Historical Data Fetching**: Historical and real-time market data retrieval
+- **Options Data Fetching**: Complete option chain data with live prices
+- **Option Greeks**: Professional-grade Greeks calculation (Delta, Gamma, Theta, Vega, Rho)
+- **Moneyness Classification**: ITM/ATM/OTM classification based on statistical analysis
+- **Weekly/Monthly Detection**: Automatic classification of weekly vs monthly expiries
 - **Symbol Management**: Predefined popular Indian stock symbols
 - **Error Handling**: Robust error handling with helpful messages
 - **Type Safety**: Full type hints for better IDE support
@@ -16,6 +20,11 @@ A comprehensive Python package for Zerodha Kite API integration, designed for al
 
 ```bash
 pip install git+https://github.com/ravichandrayb/kite-trading-utils.git
+```
+
+**Note:** Options features require `scipy` and `numpy` for Greeks calculations:
+```bash
+pip install scipy numpy
 ```
 
 ### From Source
@@ -92,6 +101,97 @@ from kite_utils import generate_access_token_interactive
 # Manual token generation (with copy-paste)
 token = generate_access_token_interactive()
 print(f"Generated token: {token}")
+```
+
+## 📊 Options Data Fetching (New! 🎉)
+
+### Quick Option Price Lookup
+
+```python
+from kite_utils import quick_nifty_ce, quick_nifty_pe, show_option_data
+
+# Get NIFTY call option data
+ce_data = quick_nifty_ce(26000)  # 26000 strike CE
+pe_data = quick_nifty_pe(26000)  # 26000 strike PE
+
+# Display with Greeks and moneyness
+show_option_data(ce_data, "NIFTY 26000 CE")
+```
+
+**Output:**
+```
+🎯 NIFTY 26000 CE
+Current Price: ₹26,186.45
+----------------------------------------------------------------------
+Expiry       Symbol                 LTP      Days  Moneyness    IV     Delta   
+----------------------------------------------------------------------
+2025-12-09   NIFTY25D0926000CE      ₹222.35  3     🟡 ATM        5.0%  0.954  
+2025-12-30   NIFTY25DEC26000CE      ₹454.00  24    🟡 ATM        10.0% 0.672  
+```
+
+### Multiple Strikes Analysis
+
+```python
+from kite_utils import get_option_matrix, get_greeks_analysis
+
+# Get option matrix for multiple strikes
+strikes = [25800, 26000, 26200, 26400]
+matrix_data = get_option_matrix(strikes, 'CE', 'NIFTY', days_limit=7)
+
+# Greeks analysis
+greeks_data = get_greeks_analysis('NIFTY', strikes, 'CE')
+show_greeks_analysis(greeks_data, "NIFTY CE Greeks")
+```
+
+### Moneyness Classification
+
+The package automatically classifies options based on statistical analysis:
+
+- **🟢 ITM** - In The Money (high intrinsic value)
+- **🟡 ATM** - At The Money (near current price)
+- **🟠 OTM** - Out The Money (1 standard deviation)
+- **🔴 Far OTM** - Far Out The Money (2 standard deviations)
+- **🟣 Very Far OTM** - Beyond 2 standard deviations
+
+### Option Greeks
+
+All options include professional-grade Greeks:
+
+```python
+data = quick_nifty_ce(26000)
+option = data[0]
+
+print(f"Delta: {option['delta']:.3f}")      # Price sensitivity
+print(f"Theta: ₹{option['theta']:.2f}")     # Daily time decay  
+print(f"IV: {option['iv']*100:.1f}%")       # Implied volatility
+print(f"Vega: {option['vega']:.2f}")        # Volatility sensitivity
+```
+
+### Advanced Options Usage
+
+```python
+from kite_utils import (
+    OptionsDataFetcher, 
+    get_weekly_monthly_expiries,
+    fetch_options_by_expiry_type
+)
+
+# Weekly vs Monthly expiries
+expiries = get_weekly_monthly_expiries('NIFTY')
+print(f"Weekly: {expiries['weekly'][:3]}")
+print(f"Monthly: {expiries['monthly'][:3]}")
+
+# Fetch by expiry type
+weekly_data = fetch_options_by_expiry_type(
+    'NIFTY', 'weekly', 
+    strike_range={'min': 25000, 'max': 27000}, 
+    limit_expiries=2
+)
+
+# Class-based approach
+fetcher = OptionsDataFetcher()
+chain = fetcher.get_option_chain('BANKNIFTY', '2024-12-30')
+strike_data = fetcher.get_strike_data('NIFTY', 26000, limit_expiries=5)
 ```
 
 ## 📊 Available Symbols
@@ -285,8 +385,27 @@ print(fetcher.get_user_profile())
 - `generate_access_token_interactive()`: Interactive token generation
 - `is_token_valid(access_token)`: Validate access token
 
-#### Symbols
-- `get_symbols()`: Get list of predefined symbols
+#### Historical Data
+- `fetch_historical_data(symbol, days, interval, from_date, to_date)`: Fetch historical OHLCV data
+- `get_available_symbols()`: Get list of predefined symbols
+
+#### Options Data
+- `quick_nifty_ce(strike)`: Quick NIFTY call option lookup
+- `quick_nifty_pe(strike)`: Quick NIFTY put option lookup  
+- `quick_banknifty_ce(strike)`: Quick BANKNIFTY call option lookup
+- `quick_banknifty_pe(strike)`: Quick BANKNIFTY put option lookup
+- `get_option_chain(symbol, expiry, exchange, strike_range)`: Get complete option chain
+- `get_strike_data(symbol, strike, exchange, limit_expiries)`: Get specific strike data across expiries
+- `get_multiple_strikes_data(symbol, strikes, exchange, limit_expiries)`: Get multiple strikes data
+- `get_weekly_monthly_expiries(symbol, exchange)`: Get classified weekly/monthly expiries
+- `fetch_options_by_expiry_type(symbol, expiry_type, strike_range, limit_expiries)`: Fetch by expiry type
+
+#### Option Greeks & Analysis
+- `get_greeks_analysis(symbol, strikes, option_type, days_limit)`: Complete Greeks analysis
+- `show_option_data(data, title, show_greeks)`: Display options with Greeks
+- `show_greeks_analysis(data, title)`: Display detailed Greeks analysis
+- `calculate_all_greeks(S, K, T, r, market_price, option_type)`: Calculate all Greeks
+- `get_option_matrix(strikes, option_type, symbol, days_limit)`: Multi-strike analysis
 
 ## 🔧 Configuration
 
@@ -359,11 +478,19 @@ If you encounter any issues or need support:
 
 ## 📈 Roadmap
 
+**Recently Added ✅:**
+- [x] Options chain data support (with live prices)
+- [x] Option Greeks calculation (Delta, Gamma, Theta, Vega, Rho)
+- [x] ITM/ATM/OTM moneyness classification
+- [x] Weekly/Monthly expiry detection
+- [x] Strike-specific data fetching
+
+**Coming Soon:**
 - [ ] WebSocket integration for real-time data
-- [ ] Options chain data support
 - [ ] Advanced order management
 - [ ] Strategy backtesting utilities
 - [ ] Paper trading simulation
+- [ ] Option strategy analysis (spreads, strangles, etc.)
 
 ---
 
