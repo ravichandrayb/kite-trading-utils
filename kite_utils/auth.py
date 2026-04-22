@@ -14,6 +14,7 @@ import logging
 import webbrowser
 import threading
 import time
+import requests
 from datetime import datetime, timedelta
 from urllib.parse import urlparse, parse_qs
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -253,18 +254,45 @@ def _start_token_capture_server(login_url, port=8080):
     # Reset the captured token
     TokenCaptureServer.request_token = None
     
+    # Try multiple ports if the primary one is in use
+    ports_to_try = [port, 8080, 8888, 9000, 5000, 3000]
+    # Remove duplicates while preserving order
+    ports_to_try = list(dict.fromkeys(ports_to_try))
+    
+    server = None
+    used_port = None
+    
+    for try_port in ports_to_try:
+        try:
+            server = HTTPServer(('127.0.0.1', try_port), TokenCaptureServer)
+            used_port = try_port
+            print(f"✅ Local server started on http://127.0.0.1:{used_port}")
+            break
+        except OSError as e:
+            if e.errno == 48:  # Address already in use
+                print(f"⚠️  Port {try_port} is in use, trying next...")
+                continue
+            else:
+                raise
+    
+    if server is None:
+        print(f"❌ Could not start server on any port")
+        return None
+    
     try:
-        # Start HTTP server in a separate thread
-        server = HTTPServer(('localhost', port), TokenCaptureServer)
         server_thread = threading.Thread(target=server.serve_forever)
         server_thread.daemon = True
         server_thread.start()
         
-        print(f"✅ Local server started on http://localhost:{port}")
-        print(f"🔗 Server will capture requests at: http://localhost:{port}/")
-        print(f"🔗 Server also handles: http://localhost:{port}/callback")
-        print(f"🌐 Kite login URL: {login_url}")
-        print(f"📍 Zerodha should redirect to: http://localhost:{port}/callback?request_token=...")
+        print(f"🔗 Server will capture requests at: http://127.0.0.1:{used_port}/")
+        print(f"🔗 Server also handles: http://127.0.0.1:{used_port}/callback")
+        
+        # IMPORTANT: Check if the redirect URL in Kite app matches our server port
+        print(f"\n⚠️  IMPORTANT: Make sure your Kite App redirect URL is set to:")
+        print(f"   http://127.0.0.1:{used_port}/")
+        print(f"   or http://127.0.0.1:{used_port}/callback")
+        
+        print(f"\n🌐 Opening Kite login page...")
         
         # Open browser with the login URL
         try:
@@ -313,6 +341,12 @@ def _start_token_capture_server(login_url, port=8080):
         logger.error(f"Error starting token capture server: {e}")
         print(f"❌ Server error: {e}")
         print(f"💡 Falling back to manual method...")
+        if server:
+            try:
+                server.shutdown()
+                server.server_close()
+            except:
+                pass
         return None
 
 
@@ -326,6 +360,8 @@ def _manual_token_capture(login_url):
     Returns:
         str: Request token entered by user
     """
+    from kite_utils.url_utils import extract_token_from_url
+    
     print(f"\n📋 MANUAL TOKEN CAPTURE")
     print("-" * 30)
     print(f"🌐 Login URL: {login_url}")
@@ -341,29 +377,39 @@ def _manual_token_capture(login_url):
     print(f"\n📋 STEPS:")
     print("1. Login with your Zerodha username/password")
     print("2. Complete any 2FA if prompted")
-    print("3. You'll be redirected to a localhost URL")
+    print("3. Copy the FULL redirect URL from your browser")
     
-    print(f"\n📋 COPY REQUEST TOKEN:")
+    print(f"\n📋 COPY THE FULL URL:")
     print("The redirect URL will look like:")
-    print("https://127.0.0.1/?request_token=ABC123XYZ&action=login&status=success")
-    print("                                   ^^^^^^^^^ copy this part")
+    print("http://127.0.0.1/?request_token=ABC123XYZ&action=login&status=success")
+    print("^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^")
+    print("                    Copy the ENTIRE URL above!")
     
     # Get request token from user
-    print(f"\n🔧 ENTER REQUEST TOKEN:")
+    print(f"\n🔧 PASTE URL OR TOKEN:")
     print("-" * 30)
     
     while True:
-        request_token = input("Paste your request_token here: ").strip()
+        user_input = input("Paste the full URL or just the token: ").strip()
         
-        if not request_token:
-            print("❌ Request token cannot be empty")
+        if not user_input:
+            print("❌ Input cannot be empty")
             continue
         
-        if len(request_token) < 10:
-            print("❌ Request token seems too short. Please check and try again.")
-            continue
+        # Try to extract token from URL or use as-is if it's just a token
+        request_token = extract_token_from_url(user_input)
         
-        return request_token
+        if request_token:
+            print(f"✅ Token extracted: {request_token}")
+            return request_token
+        
+        # If extraction failed and input is long enough, maybe it's a raw token
+        if len(user_input) >= 10:
+            print(f"⚠️  Could not parse as URL, using input as token directly")
+            return user_input
+        
+        print("❌ Could not extract request_token. Please paste the full URL or token.")
+        continue
 
 
 def generate_access_token(interactive=True, auto_capture=True):
@@ -429,10 +475,20 @@ def generate_access_token(interactive=True, auto_capture=True):
             print(f"🔄 Refresh Token: {refresh_token}")
         
         # Update .env file - update both ACCESS_TOKEN and KITE_ACCESS_TOKEN
+        # 1. Project-root .env (relative path from CWD)
         update_env_key('.env', 'ACCESS_TOKEN', access_token)
         update_env_key('.env', 'KITE_ACCESS_TOKEN', access_token)
         if refresh_token:
             update_env_key('.env', 'KITE_REFRESH_TOKEN', refresh_token)
+
+        # 2. kite_utils_package/.env — the file that SimpleTokenManager reads via
+        #    dotenv find_dotenv (searches upward from this module's directory).
+        #    Keeping both files in sync avoids a stale-token error on next init.
+        _pkg_env = os.path.join(os.path.dirname(os.path.dirname(__file__)), '.env')
+        if os.path.exists(_pkg_env):
+            update_env_key(_pkg_env, 'KITE_ACCESS_TOKEN', access_token)
+            if refresh_token:
+                update_env_key(_pkg_env, 'KITE_REFRESH_TOKEN', refresh_token)
         
         if interactive:
             print(f"\n✅ Updated .env file successfully")
@@ -623,3 +679,280 @@ def generate_access_token_automated():
         tuple: (access_token, refresh_token) or (None, None) on failure
     """
     return generate_access_token(interactive=True, auto_capture=True)
+
+
+def _send_telegram_message(bot_token, chat_id, message):
+    """
+    Send a message via Telegram Bot API
+    
+    Args:
+        bot_token (str): Telegram bot token
+        chat_id (str): Telegram chat ID
+        message (str): Message to send
+        
+    Returns:
+        bool: True if message sent successfully
+    """
+    try:
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        payload = {
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": False
+        }
+        response = requests.post(url, json=payload, timeout=30)
+        response.raise_for_status()
+        logger.info("Telegram message sent successfully")
+        return True
+    except Exception as e:
+        logger.error(f"Failed to send Telegram message: {e}")
+        return False
+
+
+def _get_telegram_updates(bot_token, offset=None, timeout=60):
+    """
+    Get updates (messages) from Telegram Bot API using long polling
+    
+    Args:
+        bot_token (str): Telegram bot token
+        offset (int): Update offset to avoid getting old messages
+        timeout (int): Long polling timeout in seconds
+        
+    Returns:
+        list: List of updates
+    """
+    try:
+        url = f"https://api.telegram.org/bot{bot_token}/getUpdates"
+        params = {
+            "timeout": timeout,
+            "allowed_updates": ["message"]
+        }
+        if offset:
+            params["offset"] = offset
+            
+        response = requests.get(url, params=params, timeout=timeout + 10)
+        response.raise_for_status()
+        data = response.json()
+        
+        if data.get("ok"):
+            return data.get("result", [])
+        return []
+    except Exception as e:
+        logger.error(f"Failed to get Telegram updates: {e}")
+        return []
+
+
+def _extract_request_token_from_message(message_text):
+    """
+    Extract request token from a message containing the redirect URL
+    
+    Args:
+        message_text (str): Message text that may contain URL or token
+        
+    Returns:
+        str: Request token or None
+    """
+    from kite_utils.url_utils import extract_token_from_url
+    
+    if not message_text:
+        return None
+    
+    message_text = message_text.strip()
+    
+    # Try to extract from URL
+    token = extract_token_from_url(message_text)
+    if token:
+        return token
+    
+    # Check if it looks like a raw token (alphanumeric, reasonable length)
+    if len(message_text) >= 10 and message_text.isalnum():
+        return message_text
+    
+    return None
+
+
+def generate_access_token_via_telegram(bot_token=None, chat_id=None, timeout=300):
+    """
+    Generate access token via Telegram interaction
+    
+    This function will:
+    1. Send the Kite login URL to Telegram
+    2. Wait for user to click URL, login, and paste redirect URL back
+    3. Extract request token from the pasted URL
+    4. Generate and save access tokens
+    
+    Args:
+        bot_token (str): Telegram bot token. Uses TELEGRAM_BOT_TOKEN env var if None
+        chat_id (str): Telegram chat ID. Uses TELEGRAM_CHAT_ID env var if None
+        timeout (int): Timeout in seconds to wait for response (default: 300 = 5 minutes)
+    
+    Returns:
+        tuple: (access_token, refresh_token) or (None, None) on failure
+        
+    Environment Variables:
+        TELEGRAM_BOT_TOKEN: Your Telegram bot token from @BotFather
+        TELEGRAM_CHAT_ID: Your Telegram chat ID (can get from @userinfobot)
+        KITE_API_KEY: Zerodha API key
+        KITE_API_SECRET: Zerodha API secret
+    """
+    # Get credentials
+    bot_token = bot_token or os.getenv('TELEGRAM_BOT_TOKEN')
+    chat_id = chat_id or os.getenv('TELEGRAM_CHAT_ID')
+    API_KEY = os.getenv('KITE_API_KEY')
+    API_SECRET = os.getenv('KITE_API_SECRET')
+    
+    # Validate required credentials
+    if not bot_token:
+        logger.error("TELEGRAM_BOT_TOKEN not set in environment")
+        print("❌ TELEGRAM_BOT_TOKEN not set. Please set it in .env file")
+        return None, None
+    
+    if not chat_id:
+        logger.error("TELEGRAM_CHAT_ID not set in environment")
+        print("❌ TELEGRAM_CHAT_ID not set. Please set it in .env file")
+        return None, None
+    
+    if not API_KEY or not API_SECRET:
+        logger.error("Missing Kite API credentials in .env file")
+        print("❌ KITE_API_KEY or KITE_API_SECRET not set in .env file")
+        return None, None
+    
+    print("🔑 Telegram-based Zerodha Token Generator")
+    print("=" * 50)
+    print(f"✅ API Key: {API_KEY}")
+    print(f"✅ Bot Token: {bot_token[:10]}...")
+    print(f"✅ Chat ID: {chat_id}")
+    
+    # Initialize Kite
+    kite = KiteConnect(api_key=API_KEY)
+    login_url = kite.login_url()
+    
+    # Get current update offset to ignore old messages
+    print("\n📡 Connecting to Telegram...")
+    updates = _get_telegram_updates(bot_token, timeout=1)
+    last_update_id = updates[-1]["update_id"] + 1 if updates else None
+    
+    # Send login URL to Telegram
+    message = f"""🔐 <b>Zerodha Kite Login</b>
+
+Please click the link below to login:
+{login_url}
+
+After logging in, you'll be redirected. 
+<b>Copy the FULL redirect URL</b> and paste it here.
+
+The URL will look like:
+<code>http://127.0.0.1/?request_token=ABC123&action=login&status=success</code>
+
+⏱️ Waiting for your response (timeout: {timeout}s)..."""
+
+    print("\n📤 Sending login URL to Telegram...")
+    if not _send_telegram_message(bot_token, chat_id, message):
+        print("❌ Failed to send message to Telegram")
+        return None, None
+    
+    print("✅ Login URL sent to Telegram")
+    print(f"⏳ Waiting for response (timeout: {timeout}s)...")
+    
+    # Poll for response
+    start_time = time.time()
+    request_token = None
+    
+    while time.time() - start_time < timeout:
+        elapsed = int(time.time() - start_time)
+        
+        # Show progress every 30 seconds
+        if elapsed > 0 and elapsed % 30 == 0:
+            print(f"⏳ Still waiting... ({elapsed}s elapsed)")
+        
+        # Get updates with long polling
+        updates = _get_telegram_updates(bot_token, offset=last_update_id, timeout=10)
+        
+        for update in updates:
+            update_id = update.get("update_id", 0)
+            last_update_id = update_id + 1
+            
+            message_obj = update.get("message", {})
+            msg_chat_id = str(message_obj.get("chat", {}).get("id", ""))
+            msg_text = message_obj.get("text", "")
+            
+            # Only process messages from the expected chat
+            if msg_chat_id != str(chat_id):
+                continue
+            
+            # Try to extract token from message
+            request_token = _extract_request_token_from_message(msg_text)
+            
+            if request_token:
+                print(f"\n✅ Request token received from Telegram!")
+                break
+        
+        if request_token:
+            break
+        
+        time.sleep(1)
+    
+    if not request_token:
+        timeout_msg = "⏰ Timeout! No valid redirect URL received."
+        print(f"\n❌ {timeout_msg}")
+        _send_telegram_message(bot_token, chat_id, f"❌ {timeout_msg}")
+        return None, None
+    
+    # Generate access token
+    print("\n🔄 Generating access token...")
+    try:
+        data = kite.generate_session(request_token, api_secret=API_SECRET)
+        access_token = data["access_token"]
+        refresh_token = data["refresh_token"]
+        
+        print(f"\n✅ SUCCESS! Tokens Generated")
+        print("=" * 50)
+        print(f"🔑 Access Token: {access_token}")
+        print(f"🔄 Refresh Token: {refresh_token}")
+        
+        # Update .env files
+        update_env_key('.env', 'ACCESS_TOKEN', access_token)
+        update_env_key('.env', 'KITE_ACCESS_TOKEN', access_token)
+        if refresh_token:
+            update_env_key('.env', 'KITE_REFRESH_TOKEN', refresh_token)
+
+        _pkg_env = os.path.join(os.path.dirname(os.path.dirname(__file__)), '.env')
+        if os.path.exists(_pkg_env):
+            update_env_key(_pkg_env, 'KITE_ACCESS_TOKEN', access_token)
+            if refresh_token:
+                update_env_key(_pkg_env, 'KITE_REFRESH_TOKEN', refresh_token)
+        
+        print(f"\n✅ Updated .env file successfully")
+        
+        # Test the connection
+        print(f"\n🧪 Testing Connection...")
+        kite.set_access_token(access_token)
+        profile = kite.profile()
+        
+        user_name = profile.get('user_name', 'Unknown')
+        user_id = profile.get('user_id', 'Unknown')
+        
+        print(f"✅ Connection successful!")
+        print(f"👤 User: {user_name}")
+        print(f"🆔 User ID: {user_id}")
+        
+        # Send success message to Telegram
+        success_msg = f"""✅ <b>Token Generated Successfully!</b>
+
+👤 User: {user_name}
+🆔 User ID: {user_id}
+
+Your access token has been saved and is ready to use."""
+        _send_telegram_message(bot_token, chat_id, success_msg)
+        
+        print(f"\n🎉 ALL DONE!")
+        
+        return access_token, refresh_token
+        
+    except Exception as e:
+        error_msg = f"Failed to generate tokens: {e}"
+        logger.error(error_msg)
+        print(f"❌ {error_msg}")
+        _send_telegram_message(bot_token, chat_id, f"❌ {error_msg}")
+        return None, None

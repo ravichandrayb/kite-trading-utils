@@ -17,6 +17,10 @@ class SimpleTokenManager:
     """Simplified token manager without refresh token dependency"""
     
     def __init__(self):
+        # Always reload .env with override=True so that a freshly written
+        # KITE_ACCESS_TOKEN (e.g. from generate_access_token_automated) is
+        # picked up even if the module-level load_dotenv() already ran.
+        load_dotenv(override=True)
         self.api_key = os.getenv('KITE_API_KEY')
         self.api_secret = os.getenv('KITE_API_SECRET')
         self.access_token = os.getenv('KITE_ACCESS_TOKEN', '').strip("'\"")  # Remove quotes
@@ -69,6 +73,10 @@ class SimpleTokenManager:
             'access_token_set': bool(self.access_token)
         }
     
+    def is_token_valid(self) -> bool:
+        """Alias for validate_token() — used by KiteExchangeClient."""
+        return self.validate_token()
+
     def check_token_status(self):
         """Check token status with user-friendly response"""
         status = self.get_token_status()
